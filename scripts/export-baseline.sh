@@ -6,6 +6,9 @@ source_dir=${1:-./builder-cms}
 source_dir=$(cd "$source_dir" && pwd -P)
 command -v python3 >/dev/null
 umask 077
+output_dir=private/baseline
+mkdir -p "$output_dir"
+chmod 700 "$output_dir"
 mkdir .baseline-export.lock || { echo '已有导出任务，请先检查。' >&2; exit 1; }
 job="xinshi-baseline-$(openssl rand -hex 6)"
 network=$job
@@ -91,8 +94,8 @@ m['provenance']={'generated_at':datetime.datetime.now(datetime.timezone.utc).iso
  'inputs':{str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in [p/'.env.example', *sorted((p/'scripts').glob('*')), *sorted((p/'init.d').glob('*'))]}}
 (p/'manifest.json').write_text(json.dumps(m,ensure_ascii=False,indent=2)+'\n')
 PY
-mv "$temporary/drupal-base.gz" init.d/drupal-base.gz
-cp "$temporary/manifest.json" init.d/baseline-manifest.json
-chmod 644 init.d/drupal-base.gz init.d/baseline-manifest.json
+mv "$temporary/drupal-base.gz" "$output_dir/drupal-base.gz"
+cp "$temporary/manifest.json" "$output_dir/baseline-manifest.json"
+chmod 600 "$output_dir/drupal-base.gz" "$output_dir/baseline-manifest.json"
 successful=true
-printf '已用 Drush 从全新隔离站点生成并校验安装基线。\n'
+printf '已用 Drush 生成并校验体验数据库。文件仅保存在 private/baseline/，请通过受控方式交付。\n'

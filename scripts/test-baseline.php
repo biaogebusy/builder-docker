@@ -4,8 +4,8 @@
 define('XINSHI_BASELINE_FUNCTIONS_ONLY', TRUE);
 require __DIR__ . '/check-baseline.php';
 $root = dirname(__DIR__);
-$sql = gzdecode(file_get_contents("$root/init.d/drupal-base.gz"));
-$manifest = json_decode(file_get_contents("$root/init.d/baseline-manifest.json"), TRUE);
+$sql = gzdecode(file_get_contents($argv[1] ?? "$root/private/baseline/drupal-base.gz"));
+$manifest = json_decode(file_get_contents($argv[2] ?? "$root/private/baseline/baseline-manifest.json"), TRUE);
 $columns = [];
 foreach (baselineStatements($sql) as $statement) if (preg_match('/^CREATE TABLE `([^`]+)`\s*\((.*)\)\s*ENGINE=/s', $statement, $m)) {
   preg_match_all('/(?:^|\n)\s*`([^`]+)`\s/', $m[2], $fields); $columns[$m[1]] = $fields[1];

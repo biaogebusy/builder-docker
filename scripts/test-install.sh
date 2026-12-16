@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 repo=$PWD
 source_dir=$(cd "${1:-../builder-cms}" && pwd -P)
+baseline_dir=$(cd "${2:-private/baseline}" && pwd -P)
+[[ -f "$baseline_dir/drupal-base.gz" && -f "$baseline_dir/baseline-manifest.json" ]]
 umask 077
 temporary=$(mktemp -d)
 project="baseline_test_$(openssl rand -hex 5)"
@@ -17,6 +19,11 @@ compose() {
   else docker-compose "$@"; fi
 }
 cp -R scripts init.d .env.example docker-compose.yml install.sh .gitignore "$temporary"
+(cd "$temporary" && if ./install.sh > missing.log 2>&1; then exit 1; fi
+  grep -q '安装包不附带数据库' missing.log
+  [[ ! -e .env && ! -e builder-cms/docroot/sites/default/settings.php ]])
+mkdir -p "$temporary/private/baseline"
+cp "$baseline_dir/drupal-base.gz" "$baseline_dir/baseline-manifest.json" "$temporary/private/baseline/"
 mkdir "$temporary/builder-cms"
 tar -C "$source_dir" -cf - composer.json composer.lock vendor docroot/core docroot/modules docroot/profiles docroot/themes \
   docroot/autoload.php docroot/autoload_runtime.php docroot/index.php \

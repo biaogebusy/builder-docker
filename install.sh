@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+baseline_dir=${1:-private/baseline}
+[[ -f "$baseline_dir/drupal-base.gz" && -f "$baseline_dir/baseline-manifest.json" ]] || {
+  echo '安装包不附带数据库。请联系信使团队获取体验数据库与 manifest，放入 private/baseline/ 或传入交付目录。' >&2; exit 1;
+}
+baseline_dir=$(cd "$baseline_dir" && pwd -P)
+umask 077
+baseline_snapshot=$(mktemp -d)
+trap 'rm -rf "$baseline_snapshot"' EXIT
+cp "$baseline_dir/drupal-base.gz" "$baseline_dir/baseline-manifest.json" "$baseline_snapshot/"
+umask 022
 ./scripts/prepare-env.sh
 set -a
 source .env
@@ -22,9 +32,9 @@ compose() {
   else docker-compose "$@"; fi
 }
 php_image="wodby/drupal-php:$PHP_TAG"
-docker run --rm --network none --entrypoint php \
-  -v "$PWD/scripts:/checks:ro" -v "$PWD/init.d:/baseline:ro" "$php_image" \
-  /checks/check-baseline.php /baseline/drupal-base.gz /baseline/baseline.json /baseline/baseline-manifest.json >/dev/null
+docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint php \
+  -v "$PWD/scripts:/checks:ro" -v "$PWD/init.d:/baseline:ro" -v "$baseline_snapshot:/handoff:ro" "$php_image" \
+  /checks/check-baseline.php /handoff/drupal-base.gz /baseline/baseline.json /handoff/baseline-manifest.json >/dev/null
 compose up -d mariadb
 db_container="${PROJECT_NAME}_mariadb"
 php_container="${PROJECT_NAME}_php"
@@ -41,14 +51,14 @@ tables=$(database --skip-column-names -e "SELECT COUNT(*) FROM information_schem
 mkdir -p builder-cms/docroot/sites/default/files builder-cms/config/base/sync private
 cp init.d/settings.php builder-cms/docroot/sites/default/settings.php
 sed "s|__FRONTEND_ORIGIN__|$FRONTEND_ORIGIN|g" init.d/services.yml > builder-cms/docroot/sites/default/services.yml
-chmod 644 builder-cms/docroot/sites/default/settings.php
+chmod 644 builder-cms/docroot/sites/default/settings.php builder-cms/docroot/sites/default/services.yml
 compose up -d php nginx
 php_uid=$(docker exec "$php_container" id -u)
 php_gid=$(docker exec "$php_container" id -g)
 chmod 775 builder-cms/docroot/sites/default/files
 chmod 700 private
 docker exec -u 0 "$php_container" chown "$php_uid:$php_gid" /var/www/html/docroot/sites/default/files /var/www/private
-gzip -dc init.d/drupal-base.gz | docker exec -i -e MYSQL_PWD="$DB_ROOT_PASSWORD" "$db_container" \
+gzip -dc "$baseline_snapshot/drupal-base.gz" | docker exec -i -e MYSQL_PWD="$DB_ROOT_PASSWORD" "$db_container" \
   mariadb --user=root --database="$DB_NAME"
 drupal() { docker exec -w /var/www/html "$php_container" vendor/bin/drush "$@"; }
 drupal cache:rebuild

@@ -4,6 +4,13 @@
 /maraidb/
 /mariadb/
 /private/
+**/drupal-base.gz
+**/baseline-manifest.json
+**/*.sql
+**/*.sql.*
+**/*.gz
+**/*.dump
+**/*.dump.*
 /.baseline-export.lock/
 /node_modules/
 **/node_modules/
