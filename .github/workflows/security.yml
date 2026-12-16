@@ -8,3 +8,4 @@ jobs:
         with:
           fetch-depth: 0
       - run: ./scripts/check-security.sh
+      - run: python3 scripts/test-package-policy.py
