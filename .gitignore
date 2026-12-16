@@ -1,14 +1,13 @@
-mariadb/*
-!mariadb/.gitkeep
-
-# dependencies
-/node_modules
-**/node_modules
-
-# System Files
+/.env
+/.env.*
+!/.env.example
+/maraidb/
+/mariadb/
+/private/
+/.baseline-export.lock/
+/node_modules/
+**/node_modules/
 .DS_Store
 Thumbs.db
-
-/web-builder
-/builder-cms
-/mariadb
+/web-builder/
+/builder-cms/

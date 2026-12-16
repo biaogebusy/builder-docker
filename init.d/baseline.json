@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "core": {
+    "defaultTheme": "default",
+    "theme": [
+      {
+        "name": "default",
+        "style": "light",
+        "icon": "light_mode"
+      }
+    ],
+    "defaultLogo": "/assets/images/logo/logo_default.png",
+    "defaultAvatar": "/assets/images/avatar/default.svg",
+    "defaultThumb": "/assets/images/default.png",
+    "librariesUseLocal": false,
+    "loading": true,
+    "loadingBar": true,
+    "animate": true,
+    "login": {
+      "loginRedirect": "/builder",
+      "left": {
+        "type": "text",
+        "title": {
+          "label": "信使"
+        },
+        "body": "登录后开始构建页面。"
+      },
+      "phoneLogin": {
+        "enable": false,
+        "tabLabel": "手机验证码",
+        "leftTime": 60,
+        "submitLabel": "登录",
+        "error": "验证码无效",
+        "delayMessage": "稍后重试",
+        "placeholder": "手机号"
+      },
+      "oauthLogin": {
+        "enable": true,
+        "submitLabel": "登录"
+      },
+      "socialLogin": {
+        "enable": false,
+        "providers": []
+      }
+    },
+    "user": {
+      "banner": ""
+    },
+    "amap": {
+      "key": "",
+      "version": "2.0",
+      "plugins": [],
+      "city": "",
+      "zoom": 12,
+      "center": [
+        0,
+        0
+      ],
+      "features": [],
+      "mapStyle": {
+        "light": "",
+        "dark": ""
+      }
+    },
+    "clarity": {
+      "id": ""
+    },
+    "analytics": {},
+    "guard": {
+      "authGuard": true,
+      "checkUserState": true,
+      "defaultDrupalLoginPage": "/user/login",
+      "defaultFrontLoginPage": "/me/login"
+    },
+    "builder": {
+      "enable": true,
+      "guard": true,
+      "params": {
+        "reqRoles": [
+          "administrator",
+          "webmaster"
+        ]
+      }
+    },
+    "access": {
+      "check": true
+    },
+    "actions": {
+      "share": {}
+    },
+    "dialog": {},
+    "notify": {
+      "enable": false,
+      "params": {
+        "interval": 120000,
+        "dateFormat": "yyyy-MM-dd"
+      },
+      "api": []
+    },
+    "github": {
+      "enable": false,
+      "owner": "",
+      "repo": ""
+    },
+    "log": {
+      "content": {
+        "enabel": false,
+        "api": ""
+      }
+    }
+  },
+  "pages": [
+    {
+      "alias": "/",
+      "title": "首页",
+      "content": {
+        "title": "信使",
+        "config": {
+          "headerMode": {
+            "transparent": false
+          }
+        },
+        "body": [
+          {
+            "type": "text",
+            "title": {
+              "label": "开始构建页面"
+            },
+            "body": "从左侧选择组件并拖入画布。",
+            "classes": "text-center",
+            "actions": [
+              {
+                "label": "进入编辑器",
+                "href": "/builder",
+                "color": "primary",
+                "mode": "raised"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "alias": "/builder/default-page",
+      "title": "默认页",
+      "content": {
+        "title": "信使",
+        "config": {
+          "headerMode": {
+            "transparent": false
+          }
+        },
+        "body": [
+          {
+            "type": "text",
+            "title": {
+              "label": "开始构建页面"
+            },
+            "body": "从左侧选择组件并拖入画布。",
+            "classes": "text-center",
+            "actions": [
+              {
+                "label": "进入编辑器",
+                "href": "/builder",
+                "color": "primary",
+                "mode": "raised"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "builder": {
+    "menu": [
+      {
+        "label": "画布",
+        "href": "/builder",
+        "icon": {
+          "svg": "pencil"
+        }
+      }
+    ],
+    "newSection": {
+      "type": "layout-builder",
+      "fullWidth": false,
+      "horizontal": "start",
+      "vertical": "start",
+      "elements": [
+        {
+          "row": {
+            "xs": 12
+          },
+          "elements": [],
+          "horizontal": "start",
+          "vertical": "start"
+        }
+      ]
+    },
+    "tour": {
+      "enable": false,
+      "delay": 0,
+      "steps": []
+    },
+    "widgetPicker": {
+      "help": {
+        "tooltip": "选择组件并加入画布",
+        "link": "https://docs.builder.design"
+      }
+    },
+    "manageMedia": {
+      "row": 3,
+      "pagination": "infinite",
+      "sidebar": {
+        "title": {
+          "label": "媒体"
+        },
+        "form": [],
+        "action": {
+          "label": "上传",
+          "mode": "raised",
+          "color": "primary"
+        }
+      }
+    },
+    "codeEditor": {
+      "help": "https://docs.builder.design"
+    }
+  },
+  "components": [
+    {
+      "label": "文本",
+      "icon": "format-text",
+      "content": {
+        "type": "text",
+        "title": {
+          "label": "文本"
+        },
+        "body": "编辑这段示例文本。",
+        "bg": {
+          "classes": ""
+        },
+        "actions": []
+      }
+    },
+    {
+      "label": "标题",
+      "icon": "format-title",
+      "content": {
+        "type": "title",
+        "label": "标题",
+        "style": "h2"
+      }
+    },
+    {
+      "label": "按钮",
+      "icon": "gesture-tap-button",
+      "content": {
+        "type": "btn",
+        "label": "按钮",
+        "mode": "raised",
+        "color": "primary"
+      }
+    },
+    {
+      "label": "图片",
+      "icon": "image",
+      "content": {
+        "type": "img",
+        "src": "/assets/images/default.png",
+        "alt": "演示图片"
+      }
+    },
+    {
+      "label": "间距",
+      "icon": "arrow-expand-vertical",
+      "content": {
+        "type": "spacer",
+        "size": "md"
+      }
+    },
+    {
+      "label": "分隔线",
+      "icon": "minus",
+      "content": {
+        "type": "divider"
+      }
+    },
+    {
+      "label": "布局",
+      "icon": "view-dashboard",
+      "content": {
+        "type": "layout-builder",
+        "fullWidth": false,
+        "horizontal": "start",
+        "vertical": "start",
+        "elements": [
+          {
+            "row": {
+              "xs": 12
+            },
+            "elements": [],
+            "horizontal": "start",
+            "vertical": "start"
+          }
+        ]
+      }
+    }
+  ],
+  "branding": {
+    "header": {
+      "params": {
+        "themeSwitch": true,
+        "userInfo": true,
+        "menuHoverOpen": false
+      },
+      "logo": {
+        "label": "信使",
+        "href": "/"
+      },
+      "mainMenu": [
+        {
+          "label": "首页",
+          "href": "/"
+        },
+        {
+          "label": "构建页面",
+          "href": "/builder"
+        }
+      ],
+      "search": {
+        "enable": false
+      },
+      "actions": [
+        {
+          "label": "登录",
+          "href": "/me/login"
+        }
+      ]
+    }
+  }
+}
