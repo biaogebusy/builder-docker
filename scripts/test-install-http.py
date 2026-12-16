@@ -62,8 +62,24 @@ def component_count(value):
     if isinstance(value, dict): return len(value.get('child', [])) + sum(component_count(x) for k, x in value.items() if k != 'child')
     if isinstance(value, list): return sum(component_count(x) for x in value)
     return 0
-assert status == 200 and component_count(json.loads(body)) == 7, 'component catalog'
-print('五项公共配置与页面读取、七组件目录通过。')
+seed_path = Path('private/baseline/baseline-seed.json')
+seed = json.loads(seed_path.read_text() if seed_path.exists() else Path('init.d/baseline.json').read_text())
+expected_count = sum(len(item.get('categories', [2])) for item in seed['components'])
+assert status == 200 and component_count(json.loads(body)) == expected_count, 'component catalog'
+def catalog_items(value):
+    if isinstance(value, list):
+        for item in value: yield from catalog_items(item)
+    elif isinstance(value, dict):
+        for item in value.get('child', []): yield (int(value['id']), int(item['id'])), item
+        yield from catalog_items(value.get('elements', []))
+actual = dict(catalog_items(json.loads(body)))
+expected = {(int(category), index + 6): component for index, component in enumerate(seed['components'])
+    for category in component.get('categories', [2])}
+assert actual.keys() == expected.keys(), 'component category membership'
+for key, component in expected.items():
+    assert actual[key]['content'] == component['content'] and actual[key]['label'] == component['label'], 'complete component data'
+    assert (actual[key].get('icon') or '') == component['icon'] and (actual[key].get('mark') or '') == component.get('mark', ''), 'component metadata'
+print(f'五项公共配置与页面读取、{expected_count} 个组件目录条目通过。')
 
 status, _, body = request(browser, '/user/login')
 form = Form(body, 'user-login-form')

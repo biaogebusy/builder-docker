@@ -21,7 +21,7 @@ for path in ['.env','maraidb/marker','mariadb/marker','private/oauth/private.key
 CHECK
 tag=$(sed -n 's/^PHP_TAG=//p' .env.example)
 docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint sh -v "$PWD:/package:ro" -w /package "wodby/drupal-php:$tag" -c \
-  'set -e; for path in scripts/*.php init.d/settings.php; do php -l "$path" >/dev/null; done'
+  'set -e; for path in scripts/*.php init.d/settings.php; do php -l "$path" >/dev/null; done; php scripts/test-capture-baseline.php'
 if [[ $# -gt 0 ]]; then
   artifact_dir=$(cd "$1" && pwd -P)
   python3 - "$artifact_dir/baseline-manifest.json" <<'CHECK'
@@ -33,7 +33,7 @@ for path,digest in manifest['provenance']['inputs'].items():
 CHECK
   docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint sh \
     -v "$PWD:/package:ro" -v "$artifact_dir:/handoff:ro" -w /package "wodby/drupal-php:$tag" -c \
-    'php scripts/check-baseline.php /handoff/drupal-base.gz init.d/baseline.json /handoff/baseline-manifest.json >/dev/null && php scripts/test-baseline.php /handoff/drupal-base.gz /handoff/baseline-manifest.json'
+    'seed=/handoff/baseline-seed.json; php scripts/check-baseline.php /handoff/drupal-base.gz "$seed" /handoff/baseline-manifest.json >/dev/null && php scripts/test-baseline.php /handoff/drupal-base.gz /handoff/baseline-manifest.json "$seed"'
   printf '体验数据库校验与负向测试通过。\n'
 fi
 printf '仓库检查通过，未附带数据库转储。\n'

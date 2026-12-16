@@ -22,8 +22,10 @@ use Drupal\user\Entity\Role;
 use Drupal\user\Entity\User;
 
 $mode = getenv('XINSHI_BASELINE_MODE');
+define('XINSHI_BASELINE_FUNCTIONS_ONLY', TRUE);
+require __DIR__ . '/check-baseline.php';
 $seed = json_decode(file_get_contents(__DIR__ . '/baseline.json'), TRUE, 512, JSON_THROW_ON_ERROR);
-$payloads = json_decode(file_get_contents(__DIR__ . '/baseline.json'), FALSE, 512, JSON_THROW_ON_ERROR);
+$payloads = baselineReadSeed(__DIR__ . '/baseline.json');
 $db = \Drupal::database();
 if (!in_array($mode, ['seed', 'finish', 'prepare', 'configure', 'verify'], TRUE)) {
   throw new RuntimeException('An explicit baseline operation is required.');
@@ -34,11 +36,11 @@ if (in_array($mode, ['seed', 'finish', 'prepare'], TRUE) &&
   throw new RuntimeException('Build operations require the disposable baseline database.');
 }
 
-function baselineField(string $entity, string $bundle, string $name, string $type, array $settings = [], array $defaults = []): void {
+function baselineField(string $entity, string $bundle, string $name, string $type, array $settings = [], array $defaults = [], int $cardinality = 1): void {
   fwrite(STDERR, "Baseline field: $entity.$bundle.$name\n");
   if (!FieldStorageConfig::loadByName($entity, $name)) {
     FieldStorageConfig::create(['field_name' => $name, 'entity_type' => $entity,
-      'type' => $type, 'settings' => $settings])->save();
+      'type' => $type, 'settings' => $settings, 'cardinality' => $cardinality])->save();
   }
   FieldConfig::create(['field_name' => $name, 'entity_type' => $entity, 'bundle' => $bundle,
     'label' => $name, 'settings' => $settings, 'default_value' => $defaults])->save();
@@ -89,20 +91,24 @@ if ($mode === 'seed') {
     'bundle' => 'json', 'display' => 'default', 'template' => '{{ body.value|raw }}'])->save();
   Vocabulary::create(['vid' => 'component_type', 'name' => 'Component categories'])->save();
   baselineField('taxonomy_term', 'component_type', 'icon', 'string');
-  $group = Term::create(['vid' => 'component_type', 'name' => '基础组件', 'icon' => 'widgets']); $group->save();
-  $category = Term::create(['vid' => 'component_type', 'name' => '基础', 'icon' => 'widgets', 'parent' => $group->id()]); $category->save();
-  baselineField('node', 'component', 'category', 'entity_reference', ['target_type' => 'taxonomy_term']);
+  foreach ($seed['taxonomy'] ?? [['id' => 1, 'parent' => 0, 'label' => '基础组件', 'icon' => 'widgets'], ['id' => 2, 'parent' => 1, 'label' => '基础', 'icon' => 'widgets']] as $term) {
+    $entity = Term::create(['tid' => $term['id'], 'vid' => 'component_type', 'name' => $term['label'],
+      'icon' => $term['icon'], 'parent' => $term['parent'], 'weight' => $term['weight'] ?? 0]);
+    $entity->enforceIsNew(); $entity->save();
+  }
+  baselineField('node', 'component', 'category', 'entity_reference', ['target_type' => 'taxonomy_term'], [], -1);
   foreach (['icon', 'mark'] as $field) baselineField('node', 'component', $field, 'string');
   $entries = array_merge([['alias' => '/core/base', 'title' => 'Core configuration', 'content' => $payloads->core],
     ['alias' => '/core/builder', 'title' => 'Builder configuration', 'content' => $payloads->builder],
     ['alias' => '/core/branding', 'title' => 'Branding configuration', 'content' => $payloads->branding]], $seed['pages']);
   foreach ($entries as $i => &$entry) { if ($i >= 3) $entry['content'] = $payloads->pages[$i - 3]->content; }
   unset($entry);
-  foreach ($seed['components'] as $i => $component) $entries[] = ['alias' => '/components/' . $i, 'title' => $component['label'], 'type' => 'component', 'icon' => $component['icon'], 'content' => $payloads->components[$i]->content];
+  foreach ($seed['components'] as $i => $component) $entries[] = ['alias' => '/components/' . $i, 'title' => $component['label'], 'type' => 'component', 'icon' => $component['icon'],
+    'mark' => $component['mark'] ?? '', 'categories' => $component['categories'] ?? [2], 'content' => $payloads->components[$i]->content];
   foreach ($entries as $page) {
     $node = Node::create(['type' => $page['type'] ?? 'json', 'title' => $page['title'], 'langcode' => 'zh-hans',
       'status' => 1, 'uid' => 1, 'body' => ['value' => json_encode($page['content'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'format' => 'full_html']]);
-    if (($page['type'] ?? '') === 'component') { $node->set('category', $category->id())->set('icon', $page['icon']); }
+    if (($page['type'] ?? '') === 'component') { $node->set('category', array_map(fn($id) => ['target_id' => $id], $page['categories']))->set('icon', $page['icon'])->set('mark', $page['mark']); }
     $node->save();
     $alias = PathAlias::create(['path' => '/node/' . $node->id(), 'alias' => $page['alias'], 'langcode' => 'und']); $alias->save();
     // Core trims '/' to an empty alias; the Builder API resolves the literal root path.

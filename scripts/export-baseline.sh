@@ -4,6 +4,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source_dir=${1:-./builder-cms}
 [[ -d "$source_dir/vendor" && -d "$source_dir/docroot/core" ]] || { echo '需要已安装 Composer 依赖的 Builder CMS 代码目录。' >&2; exit 1; }
 source_dir=$(cd "$source_dir" && pwd -P)
+source_seed=${2:-init.d/baseline.json}
+[[ -f "$source_seed" ]] || { echo '缺少已审核的基准内容快照。' >&2; exit 1; }
+source_seed=$(cd "$(dirname "$source_seed")" && pwd -P)/$(basename "$source_seed")
 command -v python3 >/dev/null
 umask 077
 output_dir=private/baseline
@@ -28,11 +31,12 @@ trap cleanup EXIT
 code=(composer.json composer.lock vendor docroot/core docroot/modules docroot/profiles docroot/themes
   docroot/autoload.php docroot/autoload_runtime.php docroot/index.php
   docroot/sites/default/default.settings.php docroot/sites/default/default.services.yml)
-inputs=(.env.example init.d/settings.php init.d/baseline.json scripts/baseline.php scripts/check-baseline.php scripts/export-baseline.sh)
+inputs=(.env.example init.d/settings.php init.d/baseline.json scripts/baseline.php scripts/check-baseline.php scripts/export-baseline.sh scripts/capture-baseline.php scripts/export-site-baseline.sh scripts/export-remote-baseline.sh)
 snapshot_code() { tar -C "$source_dir" -cf - "${code[@]}"; }
 snapshot_inputs() { tar -cf - "${inputs[@]}"; }
 snapshot_code > "$temporary/code.tar"
 snapshot_inputs > "$temporary/inputs.tar"
+cp "$source_seed" "$temporary/baseline-seed.json"
 tar -xf "$temporary/inputs.tar" -C "$temporary"
 tag() { sed -n "s/^$1=//p" "$temporary/.env.example"; }
 php_image="wodby/drupal-php:$(tag PHP_TAG)"
@@ -51,7 +55,8 @@ docker cp - "$php_container":/app < "$temporary/code.tar"
 docker exec "$php_container" mkdir -p /app/docroot/sites/default/files /app/config/base/sync /app/scripts
 docker cp "$temporary/init.d/settings.php" "$php_container":/app/docroot/sites/default/settings.php
 docker cp "$temporary/scripts/." "$php_container":/app/scripts
-docker cp "$temporary/init.d/baseline.json" "$php_container":/app/scripts/baseline.json
+docker cp "$temporary/baseline-seed.json" "$php_container":/app/scripts/baseline.json
+docker exec "$php_container" php -r 'define("XINSHI_BASELINE_FUNCTIONS_ONLY", true); require "/app/scripts/check-baseline.php"; baselineReadSeed("/app/scripts/baseline.json");'
 ready=false
 for attempt in {1..60}; do
   if docker exec -e MYSQL_PWD="$password" "$db_container" mariadb -h127.0.0.1 -uroot -e 'SELECT 1' >/dev/null 2>&1; then ready=true; break; fi
@@ -77,8 +82,9 @@ snapshot_code | shasum -a 256 > "$temporary/code-after.sha"
 snapshot_inputs | shasum -a 256 > "$temporary/inputs-after.sha"
 [[ $(shasum -a 256 < "$temporary/code.tar") == "$(cat "$temporary/code-after.sha")" && \
    $(shasum -a 256 < "$temporary/inputs.tar") == "$(cat "$temporary/inputs-after.sha")" ]] || { echo '构建输入发生变化，拒绝发布。' >&2; exit 1; }
-cms_commit=$(git -C "$source_dir" rev-parse HEAD)
-cms_dirty=$(git -C "$source_dir" status --porcelain --untracked-files=no | wc -l | tr -d ' ')
+[[ $(shasum -a 256 < "$source_seed") == "$(shasum -a 256 < "$temporary/baseline-seed.json")" ]] || { echo '基准内容快照发生变化，拒绝交付。' >&2; exit 1; }
+cms_commit=$(git -C "$source_dir" rev-parse HEAD 2>/dev/null || true)
+cms_dirty=$( { git -C "$source_dir" status --porcelain --untracked-files=no 2>/dev/null || true; } | wc -l | tr -d ' ')
 php_version=$(docker exec "$php_container" php -r 'echo PHP_VERSION;')
 drush_version=$(drush --version)
 php_digest=$(docker image inspect "$php_image" --format '{{.Id}}')
@@ -92,10 +98,14 @@ m['provenance']={'generated_at':datetime.datetime.now(datetime.timezone.utc).iso
  'source_snapshot_sha256':hashlib.sha256((p/'code.tar').read_bytes()).hexdigest(),
  'input_snapshot_sha256':hashlib.sha256((p/'inputs.tar').read_bytes()).hexdigest(),
  'inputs':{str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in [p/'.env.example', *sorted((p/'scripts').glob('*')), *sorted((p/'init.d').glob('*'))]}}
+m['source']=json.loads((p/'baseline-seed.json').read_text()).get('source',{'kind':'synthetic-local'})
+if not m['provenance']['cms_commit']: m['provenance']['cms_commit']=m['source'].get('cms_commit')
 (p/'manifest.json').write_text(json.dumps(m,ensure_ascii=False,indent=2)+'\n')
 PY
 mv "$temporary/drupal-base.gz" "$output_dir/drupal-base.gz"
 cp "$temporary/manifest.json" "$output_dir/baseline-manifest.json"
 chmod 600 "$output_dir/drupal-base.gz" "$output_dir/baseline-manifest.json"
+cp "$temporary/baseline-seed.json" "$output_dir/baseline-seed.json"
+chmod 600 "$output_dir/baseline-seed.json"
 successful=true
 printf '已用 Drush 生成并校验体验数据库。文件仅保存在 private/baseline/，请通过受控方式交付。\n'

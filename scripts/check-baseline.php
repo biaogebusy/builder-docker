@@ -6,21 +6,24 @@ function baselineFail(string $message): never { throw new RuntimeException($mess
 function baselineStrings(mixed $value, string $path = ''): void {
   if (is_array($value) || is_object($value)) {
     foreach ((array) $value as $key => $item) {
-      $name = strtolower((string) $key);
-      if (in_array($name, ['password', 'secret', 'token', 'api_key', 'access_key', 'client_secret', 'app_secret', 'private_key', 'smtp_password'], TRUE) &&
+      $name = preg_replace('/[^a-z0-9]/', '', strtolower((string) $key));
+      if (in_array($name, ['password', 'pass', 'secret', 'token', 'apikey', 'accesskey', 'accesskeyid', 'accesskeysecret', 'clientsecret', 'appsecret', 'privatekey', 'smtppassword', 'authorization'], TRUE) &&
           is_string($item) && $item !== '') baselineFail('Credential field: ' . $path . '.' . $name);
       baselineStrings($item, $path . '.' . $name);
     }
     return;
   }
   if (!is_string($value)) return;
-  if (preg_match('/-----BEGIN (?:[A-Z ]*PRIVATE KEY)|\bLTAI[A-Za-z0-9]{12,}|\b(?:ghp_|github_pat_)[A-Za-z0-9_]+|\bsk-[A-Za-z0-9_-]{20,}/', $value)) baselineFail('Credential marker: ' . $path);
-  if (preg_match_all('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $value, $emails)) {
-    foreach ($emails[0] as $email) if (!preg_match('/@(?:[^@]+\.)?(?:test|invalid|example\.com|example\.org)$/i', $email)) baselineFail('Non-synthetic email: ' . $path);
-  }
   if (preg_match('/^[\[{]/', $value)) {
     $json = json_decode($value, TRUE);
-    if (is_array($json)) baselineStrings($json, $path);
+    if (is_array($json)) { baselineStrings($json, $path); return; }
+  }
+  if (!str_starts_with($path, 'key_value.') && !preg_match('/^[a-f0-9-]{32,128}$/i', $value) &&
+      preg_match('/(?<!\d)1[3-9]\d{9}(?!\d)/', $value)) baselineFail('Non-synthetic phone number: ' . $path);
+  if (preg_match('/-----BEGIN (?:[A-Z ]*PRIVATE KEY)|\bLTAI[A-Za-z0-9]{12,}|\b(?:ghp_|github_pat_)[A-Za-z0-9_]+|\bsk-[A-Za-z0-9_-]{20,}/', $value)) baselineFail('Credential marker: ' . $path);
+  if (preg_match('~[?&](?:access_token|token|api_key|secret|signature|authorization)=[^&#\s"\'<>]+|/user/reset/\d+/\d+/[A-Za-z0-9_-]+~i', $value)) baselineFail('Credential URL: ' . $path);
+  if (preg_match_all('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $value, $emails)) {
+    foreach ($emails[0] as $email) if (!preg_match('/@(?:[^@]+\.)?(?:test|invalid|example\.com|example\.org)$/i', $email)) baselineFail('Non-synthetic email: ' . $path);
   }
 }
 function baselineStatements(string $sql): array {
@@ -87,11 +90,45 @@ function baselineRows(string $values): array {
   return $rows;
 }
 
+function baselineReadSeed(string $file): object {
+  $seed = json_decode(file_get_contents($file), FALSE, 512, JSON_THROW_ON_ERROR);
+  if (!is_object($seed) || ($seed->version ?? NULL) !== 1) baselineFail('Unsupported seed version');
+  foreach (['core', 'builder', 'branding'] as $key) if (!is_object($seed->$key ?? NULL)) baselineFail('Missing public configuration: ' . $key);
+  if (!is_array($seed->pages ?? NULL) || array_column($seed->pages, 'alias') !== ['/', '/builder/default-page']) baselineFail('Only the default example pages may be exported');
+  foreach ($seed->pages as $page) if (!is_string($page->title ?? NULL) || !is_object($page->content ?? NULL) || !is_array($page->content->body ?? NULL)) baselineFail('Invalid example page');
+  if (!is_array($seed->components ?? NULL) || count($seed->components) < 1 || count($seed->components) > 2000) baselineFail('Invalid component catalog size');
+  $terms = $seed->taxonomy ?? [(object) ['id' => 1, 'parent' => 0, 'label' => '基础组件', 'icon' => 'widgets'], (object) ['id' => 2, 'parent' => 1, 'label' => '基础', 'icon' => 'widgets']];
+  if (!is_array($terms) || count($terms) < 1 || count($terms) > 2000) baselineFail('Invalid component taxonomy');
+  $parents = [];
+  foreach ($terms as $term) {
+    $id = (int) ($term->id ?? 0);
+    if ($id < 1 || isset($parents[$id]) || !is_string($term->label ?? NULL) || $term->label === '' || !is_string($term->icon ?? NULL)) baselineFail('Invalid taxonomy term');
+    $parents[$id] = (int) ($term->parent ?? 0);
+  }
+  foreach ($parents as $id => $parent) {
+    $seen = [$id => TRUE];
+    while ($parent !== 0) {
+      if (!isset($parents[$parent]) || isset($seen[$parent])) baselineFail('Invalid taxonomy parent graph');
+      $seen[$parent] = TRUE; $parent = $parents[$parent];
+    }
+  }
+  foreach ($seed->components as $component) {
+    if (!is_string($component->label ?? NULL) || $component->label === '' || !is_string($component->icon ?? NULL) || !is_object($component->content ?? NULL)) baselineFail('Invalid component definition');
+    $categories = $component->categories ?? [2];
+    if (!is_array($categories) || !$categories || count(array_unique($categories)) !== count($categories)) baselineFail('Invalid component categories');
+    foreach ($categories as $category) if (!isset($parents[(int) $category])) baselineFail('Unknown component category');
+  }
+  if (!empty($seed->core->amap->key)) baselineFail('Map key must be configured per instance');
+  baselineStrings($seed, 'seed');
+  return $seed;
+}
+
 if (defined('XINSHI_BASELINE_FUNCTIONS_ONLY')) return;
 
 try {
   [$script, $file, $seedFile] = $argv + [NULL, NULL, NULL];
   if (!$file || !$seedFile) baselineFail('Usage: check-baseline.php DUMP.gz baseline.json [manifest.json]');
+  $payloads = baselineReadSeed($seedFile);
   $seed = json_decode(file_get_contents($seedFile), TRUE, 512, JSON_THROW_ON_ERROR);
   if (filesize($file) > 2000000) baselineFail('Compressed baseline exceeds size budget');
   $compressed = file_get_contents($file);
@@ -104,7 +141,7 @@ try {
     'taxonomy_term_data', 'taxonomy_term_field_data', 'taxonomy_term_revision', 'taxonomy_term_field_revision',
     'taxonomy_term__parent', 'taxonomy_term_revision__parent', 'taxonomy_term__icon', 'taxonomy_term_revision__icon',
     'node__category', 'node_revision__category', 'node__icon', 'node_revision__icon', 'node__mark', 'node_revision__mark'];
-  $columns = []; $data = []; $payloads = json_decode(file_get_contents($seedFile), FALSE, 512, JSON_THROW_ON_ERROR);
+  $columns = []; $data = [];
   $expected = [$payloads->core, $payloads->builder, $payloads->branding, ...array_map(fn($p) => $p->content, $payloads->pages), ...array_map(fn($p) => $p->content, $payloads->components)];
   foreach (baselineStatements($sql) as $statement) {
     if (preg_match('/^CREATE TABLE `([a-z0-9_]+)`\s*\((.*)\)\s*ENGINE=/s', $statement, $m)) {
@@ -157,7 +194,7 @@ try {
               (string) $row['user_id'] !== '1' || !empty($row['redirect']))) baselineFail('Unexpected client identity or redirect');
           if ($table === 'consumer__grant_types' && !in_array($row['grant_types_value'], ['authorization_code', 'refresh_token'], TRUE)) baselineFail('Unexpected OAuth grant');
           if (str_starts_with($table, 'taxonomy_term') && isset($row['name']) &&
-              !in_array($row['name'], ['基础组件', '基础'], TRUE)) baselineFail('Non-seed taxonomy');
+              !in_array($row['name'], array_column($seed['taxonomy'] ?? [['label' => '基础组件'], ['label' => '基础']], 'label'), TRUE)) baselineFail('Non-seed taxonomy');
           if (in_array($table, ['path_alias', 'path_alias_revision'], TRUE)) {
             $aliases = ['/core/base', '/core/builder', '/core/branding', ...array_column($seed['pages'], 'alias'),
               ...array_map(fn($i) => '/components/' . $i, array_keys($seed['components']))];
@@ -173,7 +210,7 @@ try {
   }
   foreach (['users' => 2, 'users_field_data' => 2, 'user__roles' => 2, 'node' => count($expected), 'node__body' => count($expected),
     'consumer' => 1, 'consumer_field_data' => 1, 'consumer__grant_types' => 2, 'path_alias' => count($expected) + 1,
-    'taxonomy_term_data' => 2] as $table => $count) {
+    'taxonomy_term_data' => count($seed['taxonomy'] ?? [1, 2])] as $table => $count) {
     if (count($data[$table] ?? []) !== $count) baselineFail('Unexpected row count: ' . $table);
   }
   $report = ['version' => $seed['version'], 'sha256' => hash_file('sha256', $file),

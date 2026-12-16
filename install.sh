@@ -2,14 +2,14 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 baseline_dir=${1:-private/baseline}
-[[ -f "$baseline_dir/drupal-base.gz" && -f "$baseline_dir/baseline-manifest.json" ]] || {
-  echo '安装包不附带数据库。请联系信使团队获取体验数据库与 manifest，放入 private/baseline/ 或传入交付目录。' >&2; exit 1;
+[[ -f "$baseline_dir/drupal-base.gz" && -f "$baseline_dir/baseline-manifest.json" && -f "$baseline_dir/baseline-seed.json" ]] || {
+  echo '安装包不附带数据库。请联系信使团队获取转储、内容快照和 manifest 三份文件，放入 private/baseline/ 或传入交付目录。' >&2; exit 1;
 }
 baseline_dir=$(cd "$baseline_dir" && pwd -P)
 umask 077
 baseline_snapshot=$(mktemp -d)
 trap 'rm -rf "$baseline_snapshot"' EXIT
-cp "$baseline_dir/drupal-base.gz" "$baseline_dir/baseline-manifest.json" "$baseline_snapshot/"
+cp "$baseline_dir/drupal-base.gz" "$baseline_dir/baseline-manifest.json" "$baseline_dir/baseline-seed.json" "$baseline_snapshot/"
 umask 022
 ./scripts/prepare-env.sh
 set -a
@@ -28,13 +28,13 @@ done
   echo '请先准备 Builder CMS 代码并安装 Composer 依赖。' >&2; exit 1;
 }
 compose() {
-  if docker compose version --short 2>/dev/null | grep -Eq '^v?[0-9]+\.'; then docker compose "$@";
-  else docker-compose "$@"; fi
+  if docker compose version --short 2>/dev/null | grep -Eq '^v?[0-9]+\.'; then docker compose -p "$PROJECT_NAME" "$@";
+  else docker-compose -p "$PROJECT_NAME" "$@"; fi
 }
 php_image="wodby/drupal-php:$PHP_TAG"
 docker run --rm --network none --user "$(id -u):$(id -g)" --entrypoint php \
   -v "$PWD/scripts:/checks:ro" -v "$PWD/init.d:/baseline:ro" -v "$baseline_snapshot:/handoff:ro" "$php_image" \
-  /checks/check-baseline.php /handoff/drupal-base.gz /baseline/baseline.json /handoff/baseline-manifest.json >/dev/null
+  /checks/check-baseline.php /handoff/drupal-base.gz /handoff/baseline-seed.json /handoff/baseline-manifest.json >/dev/null
 compose up -d mariadb
 db_container="${PROJECT_NAME}_mariadb"
 php_container="${PROJECT_NAME}_php"
@@ -66,7 +66,8 @@ drupal updatedb -y
 drupal cache:rebuild
 docker exec "$php_container" mkdir -p /tmp/xinshi-install
 docker cp scripts/baseline.php "$php_container":/tmp/xinshi-install/baseline.php
-docker cp init.d/baseline.json "$php_container":/tmp/xinshi-install/baseline.json
+docker cp scripts/check-baseline.php "$php_container":/tmp/xinshi-install/check-baseline.php
+docker cp "$baseline_snapshot/baseline-seed.json" "$php_container":/tmp/xinshi-install/baseline.json
 docker exec -u 0 "$php_container" chown -R "$php_uid:$php_gid" /tmp/xinshi-install
 docker exec -w /var/www/html -e XINSHI_BASELINE_MODE=configure -e SITE_PASSWORD="$SITE_PASSWORD" \
   -e OAUTH_CLIENT_ID="$OAUTH_CLIENT_ID" -e FRONTEND_ORIGIN="$FRONTEND_ORIGIN" \

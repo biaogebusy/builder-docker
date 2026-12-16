@@ -4,7 +4,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 repo=$PWD
 source_dir=$(cd "${1:-../builder-cms}" && pwd -P)
 baseline_dir=$(cd "${2:-private/baseline}" && pwd -P)
-[[ -f "$baseline_dir/drupal-base.gz" && -f "$baseline_dir/baseline-manifest.json" ]]
+[[ -f "$baseline_dir/drupal-base.gz" && -f "$baseline_dir/baseline-manifest.json" && -f "$baseline_dir/baseline-seed.json" ]]
 umask 077
 temporary=$(mktemp -d)
 project="baseline_test_$(openssl rand -hex 5)"
@@ -15,8 +15,8 @@ cleanup() {
 }
 trap cleanup EXIT
 compose() {
-  if docker compose version --short 2>/dev/null | grep -Eq '^v?[0-9]+\.'; then docker compose "$@";
-  else docker-compose "$@"; fi
+  if docker compose version --short 2>/dev/null | grep -Eq '^v?[0-9]+\.'; then docker compose -p "$project" "$@";
+  else docker-compose -p "$project" "$@"; fi
 }
 cp -R scripts init.d .env.example docker-compose.yml install.sh .gitignore "$temporary"
 (cd "$temporary" && if ./install.sh > missing.log 2>&1; then exit 1; fi
@@ -24,6 +24,7 @@ cp -R scripts init.d .env.example docker-compose.yml install.sh .gitignore "$tem
   [[ ! -e .env && ! -e builder-cms/docroot/sites/default/settings.php ]])
 mkdir -p "$temporary/private/baseline"
 cp "$baseline_dir/drupal-base.gz" "$baseline_dir/baseline-manifest.json" "$temporary/private/baseline/"
+cp "$baseline_dir/baseline-seed.json" "$temporary/private/baseline/"
 mkdir "$temporary/builder-cms"
 tar -C "$source_dir" -cf - composer.json composer.lock vendor docroot/core docroot/modules docroot/profiles docroot/themes \
   docroot/autoload.php docroot/autoload_runtime.php docroot/index.php \
@@ -38,6 +39,15 @@ mv .env.next .env
 chmod 600 .env
 ./install.sh > install.log 2>&1
 python3 -u scripts/test-install-http.py
+php_ip=$(docker inspect --format '{{with index .NetworkSettings.Networks "'"${project}_fastcgi"'"}}{{.IPAddress}}{{end}}' "${project}_php")
+db_ip=$(docker inspect --format '{{with index .NetworkSettings.Networks "'"${project}_database"'"}}{{.IPAddress}}{{end}}' "${project}_mariadb")
+docker run --rm --network "${project}_web" --entrypoint php "wodby/drupal-php:$(sed -n 's/^PHP_TAG=//p' .env)" -r '
+foreach (array_slice($argv, 1) as $i => $host) {
+  $connection = @fsockopen($host, [80, 9000, 3306][$i], $errno, $error, 2);
+  if (($i === 0) !== (bool) $connection) exit(1);
+  if ($connection) fclose($connection);
+}' "${project}_nginx" "$php_ip" "$db_ip"
+printf 'Web 网络可访问 Nginx，不能直连 PHP-FPM 或数据库。\n'
 set -a
 source .env
 set +a
