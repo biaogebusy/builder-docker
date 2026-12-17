@@ -102,30 +102,26 @@ docker compose -p "$PROJECT_NAME" up -d --build node
 使用旧版独立 Compose 的机器执行 `docker-compose -p "$PROJECT_NAME" up -d --build node`。
 将前后端域名分别代理到 `.env` 中的前后端端口，再核对登录、页面和编辑器。
 
-## 团队从远程基准站点导出
+## 团队在基准服务器导出
 
-在独立导出机执行。导出机需要 Docker／Compose、Bash、Git、OpenSSH、OpenSSL、Python 3、tar 和 gzip。
-源站 SSH 主机指纹和身份必须已验证，远程运维账号必须有 Docker 管理权限。
+运维将已审核版本的工具包上传到基准服务器，解包后在服务器执行。服务器需要 Docker／Compose、Bash、Git、OpenSSL、Python 3、tar 和 gzip。
+工具包通过 `git archive` 生成，只包含生成与安装所需的已跟踪文件，不包含 Git 历史、数据库或私有目录。
 
 ```bash
-./scripts/export-remote-baseline.sh "$SSH_TARGET" "$SOURCE_CONTAINER" "$SOURCE_URI"
-./scripts/check-security.sh private/baseline
+./scripts/export-site-baseline.sh "$SOURCE_CONTAINER" "$SOURCE_URI"
 BASELINE_CODE_DIR=$(cat private/baseline-source/latest-code-path.txt)
 ./scripts/test-install.sh "$BASELINE_CODE_DIR" private/baseline
 ```
 
-`SSH_TARGET` 是源站 SSH 目标，`SOURCE_CONTAINER` 是基准 CMS 容器，`SOURCE_URI` 是准确的 HTTPS 后台来源。
-脚本在源站通过 Drush 读取三项公开平台配置、全部组件目录和默认示例页，并取得匹配代码快照。
-源码和依赖经 SSH 传到导出机。脚本不读取源站用户、会话、令牌、业务表或私钥，不复制 settings、实际上传或 Git 历史。
+`SOURCE_CONTAINER` 是基准 CMS 容器，`SOURCE_URI` 是准确的 HTTPS 后台来源。
+脚本在当前服务器通过 Drush 读取三项公开平台配置、全部组件目录和默认示例页，再在隔离容器中重建干净数据库。
+脚本复用宿主机的匹配 CMS 代码，不复制生产 settings、实际上传、用户、会话、令牌、业务表或私钥。
 
-脚本在导出机的内部 Docker 网络创建全新站点，再用 `drush sql:dump` 生成干净数据库。
-转储、已规范化内容快照和 manifest 仅写入 `private/baseline/`，权限为 `0600`，不提交 Git。
+交付文件为 `private/baseline/` 中的转储、已规范化内容快照和 manifest，权限为 `0600`，不提交 Git。
 多分类组件保留全部关系。图片使用源站公开 HTTPS 引用，不复制上传目录。
-缺少三份交付文件、数据或来源摘要不一致、或目标已有表时，安装停止。
-
-维护者必须人工审核内容，并运行数据校验、负向测试和完整安装测试，随后通过受控渠道交付三份文件。
+维护者按手册审核内容、运行数据拒绝测试与完整安装测试，再通过受控渠道交付三份文件。
 生产备份另行使用 Drush 保存在受限目录，不作为体验数据库交付。
-本地合成种子生成器只用于开发验证；真实基准数据使用远程导出入口。
+本地合成种子生成器只用于开发验证；实际站点使用上述服务器入口。
 
-完整运维流程由 `xinshi-docs/stories/operation/database/baseline-export.mdx` 维护，涵盖参数准备、SSH、导出、审核、交付、安装复验和清理。
+完整打包、上传、执行、审核、交付与清理步骤由 `xinshi-docs/stories/operation/database/baseline-export.mdx` 维护。
 仓库 CI 检查当前文件、历史和脚本，不生成或发布数据库。

@@ -16,9 +16,10 @@ Git 忽略转储和交付 manifest，CI 拒绝重新提交这些文件。
 
 ## 手动生成
 
-参照根目录 README 的远程导出命令，完整流程见文档仓库 `stories/operation/database/baseline-export.mdx`。
+参照根目录 README 的服务器导出命令，完整流程见文档仓库 `stories/operation/database/baseline-export.mdx`。
 导出仍调用 `drush sql:dump`，但数据源始终是内部 Docker 网络中的全新 Drupal 站点。
-远程入口接受 SSH 目标、源容器和 HTTPS 后台来源。源站用 Drush 读取指定公开内容，导出机用匹配代码重建干净库。
+运维上传工具包后，在服务器执行 `scripts/export-site-baseline.sh`，参数只有源容器和 HTTPS 后台来源。
+脚本用 Drush 读取指定公开内容，在本服务器的隔离容器中用匹配代码重建干净库。
 源站不生成生产整库转储，也不复制 settings、环境变量或上传文件。
 
 真实公开内容由 `capture-baseline.php` 采集，保存在私有 `baseline-seed.json`。平台字段与安全默认值由 `scripts/baseline.php` 重建。
@@ -50,3 +51,10 @@ CI 只检查公开仓库与脚本。完整数据库检查由团队使用实际�
 SSH、公开 HTTPS 目录、代码归档、Composer lock、内容与 manifest 的摘要分别核对。
 生成、安装和复验使用同一私有内容快照。
 FPM 与数据库网络只对必要服务开放，Web 网络不能直连，发布端口只绑定回环地址。
+
+## 2026-12-17：改为服务器本地执行
+
+用户要求由运维打包并上传脚本，在服务器执行导出。当前流程复用源站采集与隔离生成器，删除 SSH 传输入口。
+工具包不需要 `.git`，但保留 `.env.example`、安装配置、采集、生成和验证脚本。服务器必须有足够资源运行临时容器。
+脚本直接读取宿主 CMS 代码，不再额外生成源码传输归档。采集程序、Composer lock、公开 HTTPS 目录和构建输入摘要继续校验。
+旧 SSH 流程的历史验证保留，当前操作以运维手册为准。

@@ -31,8 +31,8 @@ trap cleanup EXIT
 code=(composer.json composer.lock vendor docroot/core docroot/modules docroot/profiles docroot/themes
   docroot/autoload.php docroot/autoload_runtime.php docroot/index.php
   docroot/sites/default/default.settings.php docroot/sites/default/default.services.yml)
-inputs=(.env.example init.d/settings.php init.d/baseline.json scripts/baseline.php scripts/check-baseline.php scripts/export-baseline.sh scripts/capture-baseline.php scripts/export-site-baseline.sh scripts/export-remote-baseline.sh)
-snapshot_code() { tar -C "$source_dir" -cf - "${code[@]}"; }
+inputs=(.env.example init.d/settings.php init.d/baseline.json scripts/baseline.php scripts/check-baseline.php scripts/export-baseline.sh scripts/capture-baseline.php scripts/export-site-baseline.sh)
+snapshot_code() { tar --exclude='.git' --exclude='auth.json' --exclude='.env' -C "$source_dir" -cf - "${code[@]}"; }
 snapshot_inputs() { tar -cf - "${inputs[@]}"; }
 snapshot_code > "$temporary/code.tar"
 snapshot_inputs > "$temporary/inputs.tar"

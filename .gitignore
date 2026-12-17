@@ -13,7 +13,6 @@
 **/*.dump.*
 /.baseline-export.lock/
 /.site-baseline-export.lock/
-/.remote-baseline-export.lock/
 /node_modules/
 **/node_modules/
 .DS_Store

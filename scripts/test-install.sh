@@ -26,7 +26,7 @@ mkdir -p "$temporary/private/baseline"
 cp "$baseline_dir/drupal-base.gz" "$baseline_dir/baseline-manifest.json" "$temporary/private/baseline/"
 cp "$baseline_dir/baseline-seed.json" "$temporary/private/baseline/"
 mkdir "$temporary/builder-cms"
-tar -C "$source_dir" -cf - composer.json composer.lock vendor docroot/core docroot/modules docroot/profiles docroot/themes \
+tar --exclude='.git' --exclude='auth.json' --exclude='.env' -C "$source_dir" -cf - composer.json composer.lock vendor docroot/core docroot/modules docroot/profiles docroot/themes \
   docroot/autoload.php docroot/autoload_runtime.php docroot/index.php \
   docroot/sites/default/default.settings.php docroot/sites/default/default.services.yml | tar -xf - -C "$temporary/builder-cms"
 cd "$temporary"
