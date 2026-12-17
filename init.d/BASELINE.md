@@ -58,3 +58,10 @@ FPM 与数据库网络只对必要服务开放，Web 网络不能直连，发布
 工具包不需要 `.git`，但保留 `.env.example`、安装配置、采集、生成和验证脚本。服务器必须有足够资源运行临时容器。
 脚本直接读取宿主 CMS 代码，不再额外生成源码传输归档。采集程序、Composer lock、公开 HTTPS 目录和构建输入摘要继续校验。
 旧 SSH 流程的历史验证保留，当前操作以运维手册为准。
+
+## 2026-12-17：上传单脚本到 CMS 根目录
+
+用户要求只上传导出脚本，在 CMS 根目录执行。维护者用 `scripts/build-export-script.py` 从现有生成输入构建独立的 `export-baseline.sh`。
+运维在宿主机 CMS 根目录执行 `bash export-baseline.sh CMS_CONTAINER HTTPS_SOURCE_ORIGIN`，不用展开安装工具包。
+脚本内嵌必要文件，校验容器挂载与 CMS 目录一致，在临时目录运行已有导出流程。成功文件保存到 CMS 目录旁的 `xinshi-baseline-exports/`。
+数据范围和隔离生成器保持，生成的单文件不作为另一份维护源码。完整操作见运维手册。

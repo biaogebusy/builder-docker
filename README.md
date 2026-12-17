@@ -104,24 +104,22 @@ docker compose -p "$PROJECT_NAME" up -d --build node
 
 ## 团队在基准服务器导出
 
-运维将已审核版本的工具包上传到基准服务器，解包后在服务器执行。服务器需要 Docker／Compose、Bash、Git、OpenSSL、Python 3、tar 和 gzip。
-工具包通过 `git archive` 生成，只包含生成与安装所需的已跟踪文件，不包含 Git 历史、数据库或私有目录。
+运维只需取得一个 `export-baseline.sh`，上传到宿主机 CMS 根目录（含 `vendor/` 和 `docroot/`），在服务器终端执行：
 
 ```bash
-./scripts/export-site-baseline.sh "$SOURCE_CONTAINER" "$SOURCE_URI"
-BASELINE_CODE_DIR=$(cat private/baseline-source/latest-code-path.txt)
-./scripts/test-install.sh "$BASELINE_CODE_DIR" private/baseline
+bash export-baseline.sh "$SOURCE_CONTAINER" "$SOURCE_URI"
 ```
 
-`SOURCE_CONTAINER` 是基准 CMS 容器，`SOURCE_URI` 是准确的 HTTPS 后台来源。
-脚本在当前服务器通过 Drush 读取三项公开平台配置、全部组件目录和默认示例页，再在隔离容器中重建干净数据库。
-脚本复用宿主机的匹配 CMS 代码，不复制生产 settings、实际上传、用户、会话、令牌、业务表或私钥。
+`SOURCE_CONTAINER` 是 CMS 容器名，`SOURCE_URI` 是任务单提供的 HTTPS 后台来源。
+脚本内嵌必要的采集、生成和校验程序，复用现有 CMS 容器，在临时隔离站点生成体验数据库。
+导出范围为三项公开平台配置、全部组件目录和默认示例页。源站用户、会话、令牌、生产 settings、业务表和实际上传不进入交付。
+成功后显示 CMS 根目录旁 `xinshi-baseline-exports/` 中的本次交付目录，包含转储、内容快照和 manifest 三份文件。
 
-交付文件为 `private/baseline/` 中的转储、已规范化内容快照和 manifest，权限为 `0600`，不提交 Git。
-多分类组件保留全部关系。图片使用源站公开 HTTPS 引用，不复制上传目录。
-维护者按手册审核内容、运行数据拒绝测试与完整安装测试，再通过受控渠道交付三份文件。
-生产备份另行使用 Drush 保存在受限目录，不作为体验数据库交付。
-本地合成种子生成器只用于开发验证；实际站点使用上述服务器入口。
+脚本维护者从已审核工具提交生成单文件，运维不需要打包仓库：
 
-完整打包、上传、执行、审核、交付与清理步骤由 `xinshi-docs/stories/operation/database/baseline-export.mdx` 维护。
-仓库 CI 检查当前文件、历史和脚本，不生成或发布数据库。
+```bash
+python3 scripts/build-export-script.py /tmp/export-baseline.sh
+```
+
+完整操作由 `xinshi-docs/stories/operation/database/baseline-export.mdx` 维护。体验安装仍使用授权安装代码中的 `install.sh`。
+仓库 CI 检查脚本及单文件封装，不生成或发布数据库。生产备份另用 Drush 保存在受限目录。

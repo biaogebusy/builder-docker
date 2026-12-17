@@ -16,6 +16,9 @@ cleanup() {
 trap cleanup EXIT
 source_code=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/www/html"}}{{.Source}}{{end}}{{end}}' "$source_container")
 [[ -f "$source_code/vendor/bin/drush" && -d "$source_code/docroot/core" ]] || { echo '无法找到源站的宿主 CMS 代码挂载。' >&2; exit 1; }
+if [[ -n ${XINSHI_BASELINE_SOURCE_DIR:-} && $(cd "$source_code" && pwd -P) != "$XINSHI_BASELINE_SOURCE_DIR" ]]; then
+  echo 'CMS 容器挂载与脚本所在的 CMS 根目录不一致。' >&2; exit 1
+fi
 mkdir -p private/baseline-source
 chmod 700 private/baseline-source
 docker exec -u 0 "$source_container" mkdir -m 755 "$stage"
